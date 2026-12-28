@@ -93,6 +93,49 @@ void assert_smart_quotes(CtMainWin* pWin)
     while (g_main_context_pending(nullptr)) g_main_context_iteration(nullptr, false);
 }
 
+#if GTKMM_MAJOR_VERSION < 4 && !defined(GTKMM_DISABLE_DEPRECATED)
+void assert_tab_on_selection_in_read_only_node(CtMainWin* pWin)
+{
+    CtTreeIter node = pWin->get_tree_store().get_node_from_node_name("e");
+    pWin->get_tree_view().set_cursor_safe(node);
+    pWin->show();
+    while (gtk_events_pending()) gtk_main_iteration();
+    Gtk::TextView& text_view = pWin->get_text_view().mm();
+    auto pTextBuffer = text_view.get_buffer();
+    pTextBuffer->set_text("\tfirst line\nsecond line\n   • list item");
+
+    auto text_after_key_press = [&](const guint keyval, const guint state) {
+        pTextBuffer->select_range(pTextBuffer->begin(), pTextBuffer->end());
+        GdkEvent* event = gdk_event_new(GDK_KEY_PRESS);
+        event->key.window = GDK_WINDOW(g_object_ref(gtk_widget_get_window(GTK_WIDGET(text_view.gobj()))));
+        event->key.send_event = TRUE;
+        event->key.time = GDK_CURRENT_TIME;
+        event->key.state = state;
+        event->key.keyval = keyval;
+        gdk_event_set_device(event, gdk_seat_get_keyboard(gdk_display_get_default_seat(gdk_display_get_default())));
+        gtk_widget_event(GTK_WIDGET(text_view.gobj()), event);
+        gdk_event_free(event);
+        return std::string{pTextBuffer->get_text()};
+    };
+    const std::string text = pTextBuffer->get_text();
+    auto set_read_only = [&](const bool read_only) {
+        node.set_node_read_only(read_only);
+        text_view.set_editable(not read_only);
+    };
+
+    // a read only node must not change (#2910)
+    set_read_only(true);
+    EXPECT_EQ(text, text_after_key_press(GDK_KEY_Tab, 0));
+    EXPECT_EQ(text, text_after_key_press(GDK_KEY_ISO_Left_Tab, GDK_SHIFT_MASK));
+
+    set_read_only(false);
+    EXPECT_NE(text, text_after_key_press(GDK_KEY_Tab, 0));
+    EXPECT_EQ(text, text_after_key_press(GDK_KEY_ISO_Left_Tab, GDK_SHIFT_MASK));
+
+    while (g_main_context_pending(nullptr)) g_main_context_iteration(nullptr, false);
+}
+#endif
+
 } // namespace
 
 class TestCtApp : public CtApp
@@ -158,6 +201,9 @@ void TestCtApp::_run_test(const fs::path doc_filepath_from, const fs::path doc_f
         assert_multi_node_selection(pWin);
         assert_txt_export_to_subfolders(pWin);
         assert_smart_quotes(pWin);
+#if GTKMM_MAJOR_VERSION < 4 && !defined(GTKMM_DISABLE_DEPRECATED)
+        assert_tab_on_selection_in_read_only_node(pWin);
+#endif
         pWin->force_exit() = true;
         remove_window(*pWin);
         return;

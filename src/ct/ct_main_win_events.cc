@@ -539,7 +539,7 @@ bool CtMainWin::_on_textview_event(GdkEvent* event)
                     return true;
                 }
             }
-            else {
+            else if (not curr_tree_iter().get_node_read_only()) {
                 Gtk::TextIter iter_sel_start, iter_sel_end;
                 curr_buffer->get_selection_bounds(iter_sel_start, iter_sel_end);
                 return CtList{_pCtConfig, curr_buffer}.selection_indent(iter_sel_start, iter_sel_end, false/*level_increase*/);
@@ -592,7 +592,9 @@ bool CtMainWin::_on_textview_event(GdkEvent* event)
             Gtk::TextIter iter_sel_start, iter_sel_end;
             curr_buffer->get_selection_bounds(iter_sel_start, iter_sel_end);
             const int num_chars = iter_sel_end.get_offset() - iter_sel_start.get_offset();
-            if (CtList{_pCtConfig, curr_buffer}.selection_indent(iter_sel_start, iter_sel_end, true/*level_increase*/)) {
+            if (not curr_tree_iter().get_node_read_only() and
+                CtList{_pCtConfig, curr_buffer}.selection_indent(iter_sel_start, iter_sel_end, true/*level_increase*/))
+            {
                 return true;
             }
             // No list items or non-list lines: fall back to widget/table navigation.
